@@ -70,7 +70,7 @@ def pagina(titulo, corpo):
 <style>{CSS}</style></head><body>
 <h1>⛪ Sistema de Batismos</h1>
 <nav><a href="/">Novo batismo</a><a href="/pesquisar">Pesquisar</a>
-<a href="/backup">Backup</a></nav>{corpo}</body></html>"""
+<a href="/relatorio">Relatório por data</a><a href="/backup">Backup</a></nav>{corpo}</body></html>"""
 
 
 # Formulario de novo batismo: batizado, pais, padrinhos, celebracao,
@@ -145,6 +145,26 @@ class Manipulador(BaseHTTPRequestHandler):
             self.enviar(pagina("Pesquisar",
                 f"<form><label>Nome do batizado</label>"
                 f"<input name='termo' value='{escape(termo, quote=True)}'><button>Pesquisar</button></form>{cards}"))
+        elif rota.path == "/relatorio":
+            data = q.get("data", [""])[0]
+            cards = ""
+            if data:
+                registros = base.relatorio_por_data(data)
+                cards += f"<p>{len(registros)} batismo(s) em {base.data_br(data)}</p>"
+                for r in registros:
+                    cards += (f"<div class='card'><b>{escape(r['nome_completo'])}</b><br>"
+                              f"Pai: {escape(r['nome_pai'] or '—')}<br>"
+                              f"Mãe: {escape(r['nome_mae'] or '—')}<br>"
+                              f"Padrinho: {escape(r['nome_padrinho'] or '—')}<br>"
+                              f"Madrinha: {escape(r['nome_madrinha'] or '—')}<br>"
+                              f"Livro {escape(r['livro'] or '')}, folha/página {escape(r['folha'] or '')}, "
+                              f"registro {escape(r['numero_registro'] or '')}</div>")
+                if not registros:
+                    cards += "<p>Nenhum batismo nessa data.</p>"
+            self.enviar(pagina("Relatório por data",
+                f"<form><label>Data do batismo</label>"
+                f"<input name='data' type='date' value='{escape(data, quote=True)}'>"
+                f"<button>Gerar relatório</button></form>{cards}"))
         elif rota.path == "/certidao":
             cfg = base.carregar_config()
             caminho = base.gerar_certidao_html(int(q["id"][0]), cfg)

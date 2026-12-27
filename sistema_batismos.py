@@ -282,6 +282,43 @@ def pesquisar(termo):
         con.close()
 
 
+# Relatorio por data: lista todos os batismos de um dia, com batizado,
+# pai, mae, padrinho, madrinha, livro e folha/pagina.
+def relatorio_por_data(data):
+    con = conectar()
+    try:
+        return con.execute(
+            """SELECT b.id_batismo, p.nome_completo, b.data_batismo,
+                      b.igreja, b.livro, b.folha, b.numero_registro,
+                      (SELECT group_concat(pp.nome_completo, ', ')
+                       FROM batismo_pessoas bp
+                       JOIN pessoas pp ON pp.id_pessoa=bp.id_pessoa
+                       WHERE bp.id_batismo=b.id_batismo AND bp.papel='pai')
+                          AS nome_pai,
+                      (SELECT group_concat(pp.nome_completo, ', ')
+                       FROM batismo_pessoas bp
+                       JOIN pessoas pp ON pp.id_pessoa=bp.id_pessoa
+                       WHERE bp.id_batismo=b.id_batismo AND bp.papel='mae')
+                          AS nome_mae,
+                      (SELECT group_concat(pp.nome_completo, ', ')
+                       FROM batismo_pessoas bp
+                       JOIN pessoas pp ON pp.id_pessoa=bp.id_pessoa
+                       WHERE bp.id_batismo=b.id_batismo AND bp.papel='padrinho')
+                          AS nome_padrinho,
+                      (SELECT group_concat(pp.nome_completo, ', ')
+                       FROM batismo_pessoas bp
+                       JOIN pessoas pp ON pp.id_pessoa=bp.id_pessoa
+                       WHERE bp.id_batismo=b.id_batismo AND bp.papel='madrinha')
+                          AS nome_madrinha
+               FROM batismos b JOIN pessoas p ON p.id_pessoa=b.id_batizado
+               WHERE b.data_batismo=?
+               ORDER BY p.nome_completo""",
+            (data,),
+        ).fetchall()
+    finally:
+        con.close()
+
+
 # Busca tudo que a certidao precisa: batizado, celebracao, livro,
 # folha, pais e padrinhos.
 def dados_certidao(id_batismo):
