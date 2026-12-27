@@ -22,6 +22,7 @@ MANIFEST = {
     "icons": [],
 }
 
+# Campos do formulario, na ordem em que aparecem na tela do celular.
 CAMPOS = [
     ("Nome do batizado*", "nome_batizado"), ("Sexo (M/F)", "sexo"),
     ("Data de nascimento", "data_nascimento"),
@@ -59,6 +60,8 @@ background:#27ae60;color:#fff;font-weight:bold}
 """
 
 
+# Monta a pagina com cabecalho, menu e letras grandes, pensada para
+# o secretario usar no celular sem esforco.
 def pagina(titulo, corpo):
     return f"""<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -69,6 +72,8 @@ def pagina(titulo, corpo):
 <a href="/backup">Backup</a></nav>{corpo}</body></html>"""
 
 
+# Formulario de novo batismo: batizado, pais, padrinhos, celebracao,
+# livro e folha/pagina.
 def form_cadastro(msg=""):
     campos = ""
     for rotulo, chave in CAMPOS:
@@ -78,6 +83,8 @@ def form_cadastro(msg=""):
                                    f"{campos}<button>Salvar batismo</button></form>")
 
 
+# Recebe os pedidos do celular/computador e responde cada tela:
+# cadastro, pesquisa, certidao e backup.
 class Manipulador(BaseHTTPRequestHandler):
     def enviar(self, conteudo, tipo="text/html; charset=utf-8"):
         dados = conteudo.encode("utf-8") if isinstance(conteudo, str) else conteudo
@@ -150,6 +157,8 @@ class Manipulador(BaseHTTPRequestHandler):
         pass
 
 
+# Descobre o endereco do computador na rede local, para mostrar o
+# endereco que o secretario digita no celular.
 def ip_local():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:

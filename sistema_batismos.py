@@ -21,6 +21,8 @@ ARQ_CONFIG = os.path.join(PASTA_APP, "config.json")
 PAPEIS = ["pai", "mae", "padrinho", "madrinha", "testemunha"]
 
 
+# Abre a conexao com o banco SQLite e devolve linhas como dicionario,
+# para ler cada coluna pelo nome (ex.: linha['nome_completo']).
 def conectar():
     con = sqlite3.connect(ARQ_BANCO)
     con.row_factory = sqlite3.Row
@@ -28,6 +30,8 @@ def conectar():
     return con
 
 
+# Cria as tabelas se ainda nao existirem. Uma tabela de pessoas serve
+# para batizado, pais, padrinhos e, no futuro, crisma e casamento.
 def criar_tabelas(con):
     con.executescript(
         """
@@ -96,6 +100,7 @@ def criar_tabelas(con):
     con.commit()
 
 
+# Le as configuracoes salvas (paroquia e pasta de backup).
 def carregar_config():
     if os.path.exists(ARQ_CONFIG):
         try:
@@ -106,11 +111,14 @@ def carregar_config():
     return {"pasta_backup": "", "paroquia": "", "cidade_paroquia": ""}
 
 
+# Salva as configuracoes em config.json, ao lado do programa.
 def salvar_config(cfg):
     with open(ARQ_CONFIG, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
 
 
+# Copia o banco inteiro para a pasta escolhida (rede ou pendrive),
+# com data e hora no nome, usando o backup seguro do proprio SQLite.
 def fazer_backup(pasta_destino):
     """Copia o banco para a pasta escolhida (rede, pendrive etc.)."""
     if not pasta_destino:
@@ -129,6 +137,8 @@ def fazer_backup(pasta_destino):
     return destino
 
 
+# Procura a pessoa pelo nome; se nao existir, cadastra. Assim, pai,
+# mae e padrinhos nao sao duplicados a cada batismo.
 def buscar_ou_criar_pessoa(con, nome, **dados):
     nome = (nome or "").strip()
     if not nome:
@@ -147,6 +157,9 @@ def buscar_ou_criar_pessoa(con, nome, **dados):
     return cur.lastrowid
 
 
+# Salva o batismo: primeiro o batizado, depois a celebracao com livro
+# e folha/pagina, e por fim pai, mae, padrinhos e testemunha ligados
+# ao batismo pelo papel de cada um.
 def salvar_batismo(d):
     con = conectar()
     try:
@@ -189,6 +202,8 @@ def salvar_batismo(d):
         con.close()
 
 
+# Pesquisa batismos pelo nome do batizado. Homonimos aparecem todos,
+# diferenciados por data, igreja, livro e folha.
 def pesquisar(termo):
     con = conectar()
     try:
@@ -205,6 +220,8 @@ def pesquisar(termo):
         con.close()
 
 
+# Busca tudo que a certidao precisa: batizado, celebracao, livro,
+# folha, pais e padrinhos.
 def dados_certidao(id_batismo):
     con = conectar()
     try:
@@ -235,6 +252,8 @@ def data_br(iso):
         return iso
 
 
+# Monta a certidao em pagina pronta para imprimir, com assinatura do
+# paroco e carimbo. O navegador imprime ou salva em PDF.
 def gerar_certidao_html(id_batismo, cfg):
     b, pessoas = dados_certidao(id_batismo)
     def nomes(papel):
@@ -276,6 +295,8 @@ Foram padrinhos: {nomes('padrinho')} e {nomes('madrinha')}.</p>
     return caminho
 
 
+# Janela do aplicativo no computador, com tres abas: cadastro,
+# pesquisa/certidao e backup/paróquia.
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
