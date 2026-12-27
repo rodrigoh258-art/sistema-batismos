@@ -1,0 +1,36 @@
+SISTEMA DE BATISMOS - PROTÓTIPO
+===============================
+
+O que ele faz
+- Cadastro de batismo: batizado, pais, padrinhos, testemunha, ministro,
+  igreja, data, livro, folha/página e número do registro.
+- Pesquisa por nome, mostrando livro e página.
+- Certidão de batismo para imprimir (abre no navegador, botão Imprimir).
+- Backup fácil: escolha uma pasta de rede ou pendrive; o backup é feito
+  pelo botão "Fazer backup agora" e também sozinho ao fechar o programa.
+- Já nasce preparado para crisma e casamento no futuro.
+
+Como testar no computador (protótipo)
+1. Instale o Python em python.org marcando "Add Python to PATH".
+2. Descompacte esta pasta, por exemplo em Documentos\sistema-batismos.
+3. Dê dois cliques em sistema_batismos.py.
+   Se não abrir, clique com o botão direito > Abrir com > Python.
+4. Na aba "Backup e paróquia", escreva o nome da paróquia e escolha a
+   pasta de backup (pode ser pasta compartilhada na rede da igreja).
+5. Cadastre um batismo de teste, pesquise o nome e gere a certidão.
+
+Observações importantes
+- O banco fica no arquivo batismos.db, na mesma pasta do programa.
+- Não apague esse arquivo: ele é o cadastro inteiro.
+- O livro oficial continua sendo o livro de papel da paróquia.
+- A versão final será um executável instalável, sem precisar de Python,
+  com passo a passo ilustrado para o secretário.
+
+Versão celular na rede da igreja (escolha do Rodrigo em 27/12/2026)
+--------------------------------------------------------------------
+1. No computador da secretaria, dê dois cliques em sistema_batismos_web.py.
+2. Vai aparecer o endereço do celular, por exemplo http://192.168.0.10:8765
+3. No celular do secretário, conectado no mesmo Wi-Fi, abra esse endereço.
+4. No navegador do celular, toque nos três pontinhos e em
+   "Adicionar à tela inicial": vira um ícone igual aplicativo.
+5. O computador precisa estar ligado para o celular acessar.

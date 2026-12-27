@@ -1,0 +1,5 @@
+batismos.db
+batismos-backup-*.db
+config.json
+certidao-*.html
+__pycache__/
