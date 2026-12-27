@@ -137,6 +137,45 @@ def fazer_backup(pasta_destino):
     return destino
 
 
+# Restaura um backup escolhido pelo secretario, sem mexer em arquivos
+# na mao. Antes confere se o arquivo e um banco valido deste sistema
+# e guarda uma copia do banco atual, para poder voltar atras.
+def restaurar_backup(caminho_origem):
+    if not caminho_origem or not os.path.isfile(caminho_origem):
+        raise ValueError("Escolha o arquivo de backup (.db).")
+    origem = sqlite3.connect(f"file:{caminho_origem}?mode=ro", uri=True)
+    try:
+        try:
+            integro = origem.execute("PRAGMA integrity_check").fetchone()[0]
+        except sqlite3.DatabaseError:
+            raise ValueError("Esse arquivo não é um backup do Sistema de Batismos.")
+        if integro != "ok":
+            raise ValueError("Esse arquivo de backup está danificado.")
+        tabelas = {r[0] for r in origem.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        if not {"pessoas", "batismos", "batismo_pessoas"} <= tabelas:
+            raise ValueError("Esse arquivo não é um backup do Sistema de Batismos.")
+        temporario = ARQ_BANCO + ".restaurando"
+        if os.path.exists(temporario):
+            os.remove(temporario)
+        destino = sqlite3.connect(temporario)
+        try:
+            with destino:
+                origem.backup(destino)
+        finally:
+            destino.close()
+    finally:
+        origem.close()
+    copia_seguranca = ""
+    if os.path.exists(ARQ_BANCO):
+        carimbo = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        copia_seguranca = os.path.join(
+            PASTA_APP, f"batismos-antes-de-restaurar-{carimbo}.db")
+        shutil.copy2(ARQ_BANCO, copia_seguranca)
+    os.replace(temporario, ARQ_BANCO)
+    return copia_seguranca
+
+
 # Procura a pessoa pelo nome; se nao existir, cadastra. Assim, pai,
 # mae e padrinhos nao sao duplicados a cada batismo.
 def buscar_ou_criar_pessoa(con, nome, **dados):
@@ -157,13 +196,26 @@ def buscar_ou_criar_pessoa(con, nome, **dados):
     return cur.lastrowid
 
 
+# Cria uma pessoa nova, sem reaproveitar homonimo. Usado para o
+# batizado: duas criancas com o mesmo nome sao pessoas diferentes,
+# cada uma com seu nascimento e seus pais.
+def criar_pessoa(con, nome, **dados):
+    colunas = ["nome_completo"] + [k for k, v in dados.items() if v]
+    valores = [nome.strip()] + [v for v in dados.values() if v]
+    cur = con.execute(
+        f"INSERT INTO pessoas ({','.join(colunas)}) VALUES ({','.join('?'*len(valores))})",
+        valores,
+    )
+    return cur.lastrowid
+
+
 # Salva o batismo: primeiro o batizado, depois a celebracao com livro
 # e folha/pagina, e por fim pai, mae, padrinhos e testemunha ligados
 # ao batismo pelo papel de cada um.
 def salvar_batismo(d):
     con = conectar()
     try:
-        id_batizado = buscar_ou_criar_pessoa(
+        id_batizado = criar_pessoa(
             con, d["nome_batizado"], sexo=d.get("sexo"),
             data_nascimento=d.get("data_nascimento"),
             cidade_nascimento=d.get("cidade_nascimento"),
@@ -203,14 +255,24 @@ def salvar_batismo(d):
 
 
 # Pesquisa batismos pelo nome do batizado. Homonimos aparecem todos,
-# diferenciados por data, igreja, livro e folha.
+# diferenciados por nascimento, pai, mae, data, igreja, livro e folha.
 def pesquisar(termo):
     con = conectar()
     try:
         return con.execute(
             """SELECT b.id_batismo, p.nome_completo, p.data_nascimento,
                       b.data_batismo, b.igreja, b.livro, b.folha,
-                      b.numero_registro
+                      b.numero_registro,
+                      (SELECT group_concat(pp.nome_completo, ', ')
+                       FROM batismo_pessoas bp
+                       JOIN pessoas pp ON pp.id_pessoa=bp.id_pessoa
+                       WHERE bp.id_batismo=b.id_batismo AND bp.papel='pai')
+                          AS nome_pai,
+                      (SELECT group_concat(pp.nome_completo, ', ')
+                       FROM batismo_pessoas bp
+                       JOIN pessoas pp ON pp.id_pessoa=bp.id_pessoa
+                       WHERE bp.id_batismo=b.id_batismo AND bp.papel='mae')
+                          AS nome_mae
                FROM batismos b JOIN pessoas p ON p.id_pessoa=b.id_batizado
                WHERE lower(p.nome_completo) LIKE lower(?)
                ORDER BY b.data_batismo DESC, p.nome_completo""",
@@ -368,9 +430,9 @@ class App(tk.Tk):
         ttk.Label(aba, text="Nome do batizado:", font=("Arial", 12)).pack(anchor="w", padx=10, pady=8)
         self.termo = ttk.Entry(aba, width=50, font=("Arial", 12)); self.termo.pack(anchor="w", padx=10)
         ttk.Button(aba, text="Pesquisar", command=self.pesquisar).pack(anchor="w", padx=10, pady=8)
-        colunas = ("id", "nome", "nascimento", "batismo", "igreja", "livro", "folha", "registro")
+        colunas = ("id", "nome", "nascimento", "pai", "mae", "batismo", "igreja", "livro", "folha", "registro")
         self.tabela = ttk.Treeview(aba, columns=colunas, show="headings", height=14)
-        for c, t in zip(colunas, ["ID", "Nome", "Nascimento", "Batismo", "Igreja", "Livro", "Folha/página", "Registro"]):
+        for c, t in zip(colunas, ["ID", "Nome", "Nascimento", "Pai", "Mãe", "Batismo", "Igreja", "Livro", "Folha/página", "Registro"]):
             self.tabela.heading(c, text=t); self.tabela.column(c, width=105)
         self.tabela.pack(fill="both", expand=True, padx=10)
         ttk.Button(aba, text="Gerar certidão para imprimir",
@@ -382,6 +444,7 @@ class App(tk.Tk):
         for r in pesquisar(self.termo.get().strip()):
             self.tabela.insert("", "end", values=(
                 r["id_batismo"], r["nome_completo"], data_br(r["data_nascimento"]),
+                r["nome_pai"], r["nome_mae"],
                 data_br(r["data_batismo"]), r["igreja"], r["livro"], r["folha"],
                 r["numero_registro"]))
 
@@ -408,8 +471,9 @@ class App(tk.Tk):
         ttk.Button(aba, text="Escolher pasta...", command=self.escolher_pasta).grid(row=2, column=2, padx=8)
         ttk.Button(aba, text="Salvar configurações", command=self.salvar_cfg).grid(row=3, column=1, sticky="w", pady=10)
         ttk.Button(aba, text="Fazer backup agora", command=self.backup_agora).grid(row=4, column=1, sticky="w", pady=6)
+        ttk.Button(aba, text="Restaurar backup...", command=self.restaurar).grid(row=5, column=1, sticky="w", pady=6)
         ttk.Label(aba, text="Ao fechar o programa, o backup é feito sozinho para essa pasta.",
-                  font=("Arial", 11)).grid(row=5, column=1, sticky="w", pady=6)
+                  font=("Arial", 11)).grid(row=6, column=1, sticky="w", pady=6)
 
     def escolher_pasta(self):
         pasta = filedialog.askdirectory(title="Escolha a pasta de backup (rede ou pendrive)")
@@ -430,6 +494,28 @@ class App(tk.Tk):
             messagebox.showinfo("Backup pronto", f"Cópia salva em:\n{destino}")
         except Exception as e:
             messagebox.showerror("Não deu para fazer backup", str(e))
+
+    # Restaurar troca o banco atual pelo backup escolhido. O sistema
+    # guarda antes uma copia do banco atual, para poder voltar atras.
+    def restaurar(self):
+        caminho = filedialog.askopenfilename(
+            title="Escolha o arquivo de backup",
+            filetypes=[("Backup do Sistema de Batismos", "*.db")])
+        if not caminho:
+            return
+        if not messagebox.askyesno(
+                "Restaurar backup",
+                "Os dados atuais serão substituídos pelos dados desse backup.\n"
+                "Uma cópia do banco atual será guardada antes.\n\nContinuar?"):
+            return
+        try:
+            copia = restaurar_backup(caminho)
+            messagebox.showinfo(
+                "Backup restaurado",
+                f"Pronto! Os dados do backup já estão valendo.\n"
+                f"Cópia do banco anterior guardada em:\n{copia}")
+        except Exception as e:
+            messagebox.showerror("Não deu para restaurar", str(e))
 
     def salvar_cfg_silencioso(self):
         self.cfg = {"paroquia": self.paroquia.get().strip(),

@@ -5,6 +5,7 @@
 import json
 import os
 import socket
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -83,6 +84,32 @@ def form_cadastro(msg=""):
                                    f"{campos}<button>Salvar batismo</button></form>")
 
 
+# Separa o arquivo .db enviado no formulario de restaurar e confere
+# se a caixinha de confirmacao foi marcada.
+def extrair_upload(corpo, tipo_conteudo):
+    limite = None
+    for parte in tipo_conteudo.split(";"):
+        parte = parte.strip()
+        if parte.startswith("boundary="):
+            limite = parte[len("boundary="):].strip('"').encode()
+    if not limite:
+        raise ValueError("Envio inválido. Tente de novo.")
+    arquivo = None
+    confirmo = False
+    for pedaco in corpo.split(b"--" + limite):
+        if b'name="confirmo"' in pedaco and b"\r\n\r\nsim" in pedaco:
+            confirmo = True
+        if b'name="arquivo_backup"' in pedaco:
+            cabecalho, _, conteudo = pedaco.partition(b"\r\n\r\n")
+            if b"filename=" in cabecalho and conteudo:
+                arquivo = conteudo[:-2] if conteudo.endswith(b"\r\n") else conteudo
+    if not confirmo:
+        raise ValueError("Marque a caixinha de confirmação para restaurar.")
+    if not arquivo:
+        raise ValueError("Escolha o arquivo de backup (.db).")
+    return arquivo
+
+
 # Recebe os pedidos do celular/computador e responde cada tela:
 # cadastro, pesquisa, certidao e backup.
 class Manipulador(BaseHTTPRequestHandler):
@@ -104,16 +131,20 @@ class Manipulador(BaseHTTPRequestHandler):
             cards = ""
             if termo:
                 for r in base.pesquisar(termo):
-                    cards += (f"<div class='card'><b>{r['nome_completo']}</b><br>"
-                              f"Batismo: {base.data_br(r['data_batismo'])} · {r['igreja'] or ''}<br>"
-                              f"Livro {r['livro'] or ''}, folha/página {r['folha'] or ''}, "
-                              f"registro {r['numero_registro'] or ''}<br>"
+                    # Nascimento e pais diferenciam pessoas com o mesmo nome.
+                    cards += (f"<div class='card'><b>{escape(r['nome_completo'])}</b><br>"
+                              f"Nascimento: {base.data_br(r['data_nascimento'])}<br>"
+                              f"Pai: {escape(r['nome_pai'] or '—')}<br>"
+                              f"Mãe: {escape(r['nome_mae'] or '—')}<br>"
+                              f"Batismo: {base.data_br(r['data_batismo'])} · {escape(r['igreja'] or '')}<br>"
+                              f"Livro {escape(r['livro'] or '')}, folha/página {escape(r['folha'] or '')}, "
+                              f"registro {escape(r['numero_registro'] or '')}<br>"
                               f"<a href='/certidao?id={r['id_batismo']}'>Gerar certidão</a></div>")
                 if not cards:
                     cards = "<p>Nenhum batismo encontrado.</p>"
             self.enviar(pagina("Pesquisar",
                 f"<form><label>Nome do batizado</label>"
-                f"<input name='termo' value='{termo}'><button>Pesquisar</button></form>{cards}"))
+                f"<input name='termo' value='{escape(termo, quote=True)}'><button>Pesquisar</button></form>{cards}"))
         elif rota.path == "/certidao":
             cfg = base.carregar_config()
             caminho = base.gerar_certidao_html(int(q["id"][0]), cfg)
@@ -127,14 +158,42 @@ class Manipulador(BaseHTTPRequestHandler):
                 f"<label>Cidade da paróquia</label><input name='cidade_paroquia' value='{cfg.get('cidade_paroquia','')}'>"
                 f"<label>Pasta de backup na rede (caminho no computador)</label>"
                 f"<input name='pasta_backup' value='{cfg.get('pasta_backup','')}'>"
-                f"<button>Salvar e fazer backup agora</button></form>"))
+                f"<button>Salvar e fazer backup agora</button></form>"
+                f"<form method='post' action='/restaurar' enctype='multipart/form-data'>"
+                f"<label>Restaurar backup (arquivo .db)</label>"
+                f"<input type='file' name='arquivo_backup' accept='.db' required>"
+                f"<label><input type='checkbox' name='confirmo' value='sim' required "
+                f"style='width:auto'> Entendo que os dados atuais serão substituídos "
+                f"pelos dados desse backup</label>"
+                f"<button>Restaurar backup</button></form>"))
         else:
             self.enviar(form_cadastro())
 
     def do_POST(self):
         tamanho = int(self.headers.get("Content-Length", 0))
+        if tamanho > 100 * 1024 * 1024:
+            self.enviar(pagina("Backup", "<p>Arquivo grande demais.</p>"))
+            return
+        corpo = self.rfile.read(tamanho)
+        if self.path == "/restaurar":
+            temporario = os.path.join(base.PASTA_APP, "backup-enviado.db")
+            try:
+                conteudo = extrair_upload(
+                    corpo, self.headers.get("Content-Type", ""))
+                with open(temporario, "wb") as f:
+                    f.write(conteudo)
+                copia = base.restaurar_backup(temporario)
+                msg = ("✅ Backup restaurado! Os dados dele já estão valendo. "
+                       f"Cópia do banco anterior guardada em: {copia}")
+            except Exception as e:
+                msg = f"Não deu para restaurar: {e}"
+            finally:
+                if os.path.exists(temporario):
+                    os.remove(temporario)
+            self.enviar(pagina("Backup", f"<p>{escape(msg)}</p>"))
+            return
         dados = {k: v[0].strip() for k, v in
-                 parse_qs(self.rfile.read(tamanho).decode("utf-8")).items()}
+                 parse_qs(corpo.decode("utf-8")).items()}
         if self.path == "/salvar":
             if not dados.get("nome_batizado"):
                 self.enviar(form_cadastro("Informe o nome do batizado."))

@@ -16,8 +16,8 @@ GitHub desde o começo.
 - Registro do livro oficial: **livro, folha/página e número do registro**.
 - Inscrição: data, preparação feita, documentos entregues, observações e
   averbações.
-- Pesquisa por nome do batizado, mostrando todos os homônimos com data,
-  igreja, livro e folha para diferenciar.
+- Pesquisa por nome do batizado, mostrando todos os homônimos com data de
+  nascimento, pai, mãe, data do batismo, igreja, livro e folha para diferenciar.
 - Certidão de batismo pronta para imprimir, com espaço para assinatura do
   pároco e carimbo da paróquia.
 - Backup com um clique para pasta escolhida (rede da igreja, pendrive etc.),
@@ -100,14 +100,11 @@ de backup, por exemplo uma pasta compartilhada na rede da igreja ou um
 pendrive. O backup gera um arquivo como
 `batismos-backup-2026-12-27_10-23.db`, cópia inteira do banco.
 
-Para restaurar no protótipo:
-1. Feche o sistema.
-2. Na pasta do programa, renomeie `batismos.db` para `batismos-antigo.db`.
-3. Copie o arquivo de backup para a pasta e renomeie para `batismos.db`.
-4. Abra o sistema de novo.
-
-Na versão final haverá um botão **Restaurar backup**, para o secretário fazer
-isso sem mexer em arquivo.
+Para restaurar, use o botão **Restaurar backup** na aba/página **Backup**:
+escolha o arquivo `.db`, confirme e pronto, sem mexer em arquivo na mão.
+Antes de trocar, o sistema confere se o arquivo é um backup válido e guarda
+uma cópia do banco atual (`batismos-antes-de-restaurar-...db`), para poder
+voltar atrás se escolher o backup errado.
 
 ## Arquivos do projeto
 
@@ -122,10 +119,10 @@ isso sem mexer em arquivo.
 
 ## Próximos passos
 
-- [ ] Guardar o projeto no GitHub e manter atualizado a cada melhoria.
-- [ ] Pesquisa mostrando também data de nascimento e nome dos pais, para
+- [x] Guardar o projeto no GitHub e manter atualizado a cada melhoria.
+- [x] Pesquisa mostrando também data de nascimento e nome dos pais, para
       diferenciar homônimos.
-- [ ] Botão de restaurar backup dentro do sistema.
+- [x] Botão de restaurar backup dentro do sistema.
 - [ ] Executável instalável para Windows, sem precisar de Python.
 - [ ] Passo a passo ilustrado de instalação para o secretário.
 - [ ] Atalho na tela inicial do celular ou endereço seguro (HTTPS).
